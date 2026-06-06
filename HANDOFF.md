@@ -13,38 +13,50 @@ LMCT PRO is a Next.js 15 + Supabase dealer management platform for Australian Li
 - **Live:** https://lmctpro.com.au
 - **Repo:** https://github.com/lmctpro2026/lmctprodemo (the old `edgematrx/lmctprodemo` URL is dead — push to the new one)
 - **Vercel project:** `v0-lmct-pro-website` (canonical). `lmctprodemo` is legacy, ignore.
-- **Target:** first paying VIC dealer in 7 days from 2026-05-27.
+- **Supabase project ref:** `ipmrufgdykvjvejvquin`
+- **Target:** first paying VIC dealer ASAP. Original 7-day push from 2026-05-27 — infrastructure is now built, demo seeded, blocker is the user pasting SQL + Vercel env vars (see §4).
 
 ---
 
 ## 1. State right now
 
 ### Branch
-- `main` clean (no uncommitted changes as of last push).
-- Latest commit: `32fbac1 V1 hero: centered like /v2, editorial fonts kept`.
+- `main` clean against `origin/main`.
+- Latest commit: `db4e769 scripts: create-demo-dealer.mjs — provisions test dealer + seeds 25 cars + 12 sales`.
 
 ### Pages live in production
 | URL | What it is |
 |---|---|
-| `/` | Centered editorial landing — cream bg, Fraunces 900 with italic gold "tighter", announcement pill, full-width dashboard mockup below |
-| `/v2` | Same composition on dark `#000` — for A/B comparison. User is deciding between `/` and `/v2`. |
+| `/` | Editorial cream landing with 6 sections (hero · auto-cycling showcase · bento · MAX moment · testimonials · FAQ · pricing · final CTA · footer). Mobile-fixed. Apple-touch-icon SSR'd. |
 | `/demo` | Demo booking form → posts to `/api/demo` → Resend email to Sam (logs to console if Resend not configured) |
 | `/auth/login`, `/auth/sign-up` | Supabase auth |
-| `/dashboard/*` | Dealer dashboard: stock, sales, customers, scanner, listing, forms, tasks, reports, intel, assistant, settings |
-| `/admin` | Founder-only platform aggregates (role-gated) |
+| `/dashboard/*` | Dealer dashboard: stock, sales, customers, scanner (plate + paste), listing, forms, tasks, reports, intel, assistant (MAX with chips + memory), network (Phase 5 placeholder), settings (4 tabs incl. Your AI) |
+| `/admin` | Founder-only 6-tab console (Overview / Dealers / Live Feed / Market Intelligence / Revenue / AI Engine). Realtime feed once 008 SQL applied. |
+| `/apple-icon` | Auto-generated 180×180 PNG via `next/og` ImageResponse |
 
-### Founder account (already provisioned)
+### Two provisioned accounts (already on the live site)
+**Founder** — sees `/admin` + their own (empty) `/dashboard`:
 ```
 Email:     m.rahman746301@gmail.com
 Password:  Admin@LMCTpro2026
 Role:      founder
 User id:   c292597e-30df-4c8f-91a3-8e728acff390
 ```
-Login at `lmctpro.com.au/auth/login`. `/admin` will load for this account.
 
-To reset or re-provision (idempotent):
+**Demo dealer** — Westside Motors (Footscray), pre-loaded with 25 vehicles + 12 sales spread over 90 days. Use this to test the SaaS as an end user, and to populate the founder's `/admin` aggregates:
+```
+Email:     dealer.demo@lmctpro.com.au
+Password:  DemoDealer@2026
+Role:      dealer
+User id:   bafdb19c-6030-45d6-85e6-3dd333b29c42
+Stock:     25 vehicles (18 Available, 2 Reserved, 5 Sold)
+Sales:     12 (5 fresh, 5 in 30-60d band, 5 aged 60+, mixed makes/bodies/sources)
+```
+
+To re-provision either (idempotent — wipes only the target user's seed data, not other dealers):
 ```bash
-node --env-file=.env.local scripts/create-founder.mjs
+node --env-file=.env.local scripts/create-founder.mjs        # founder
+node --env-file=.env.local scripts/create-demo-dealer.mjs    # demo dealer + seed
 ```
 
 ### What's hardcoded vs env var
@@ -54,7 +66,7 @@ Public Supabase URL + anon key are **hardcoded as fallbacks** in `lib/supabase/c
 These still need Vercel env vars to function:
 | Var | What it powers | Status |
 |---|---|---|
-| `SUPABASE_SERVICE_ROLE_KEY` | Stripe webhook, admin overrides | Not in Vercel yet |
+| `SUPABASE_SERVICE_ROLE_KEY` | Stripe webhook, admin override, `/api/admin/run-market-intel` trigger | Not in Vercel yet |
 | `ANTHROPIC_API_KEY` | `/api/chat` (MAX assistant). Returns clean 503 without it. | Not set |
 | `RESEND_API_KEY` + `RESEND_FROM_EMAIL` | Sale receipts, demo lead emails. Queues to console without. | Not set |
 | `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` + `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` + 2 price IDs | Billing. Returns 503 without. | Not set |
@@ -64,140 +76,142 @@ All values are in user's local `.env.local` (and `.env.local.save` backup). The 
 
 ---
 
-## 2. Open decision the user is mid-making
+## 2. The pricing model is intentional — no public prices
 
-**`/` (cream) vs `/v2` (dark) — which becomes the canonical landing?**
+The landing page **does not show monthly prices** anywhere. Plans on `/#pricing` show name + description + features + CTA, with "By demo" in place of the dollar amount. Below the section header:
 
-Both now share the same compositional spine:
-- Centered hero
-- Announcement pill at top
-- Mono kicker "FOR AUSTRALIAN LMCT DEALERS"
-- Fraunces 900 headline with italic gold "*tighter*"
-- Centered CTAs ("Book a demo" + "Or start a 14-day trial")
-- DM Mono trust line
-- Dashboard mockup centered below
+> *"Quoted on the demo — sized to your yard, not someone else's. Same in this industry as every other serious DMS."*
 
-The difference is **palette only** — `/` cream/ink, `/v2` ink/cream. Same brand voice, same fonts, same copy.
-
-Don't change this without an explicit instruction. If the user picks one:
-
-**If user picks `/v2` as main:**
-1. Move current `/` to `/v1` (rename `app/page.tsx` content into `app/v1/page.tsx`)
-2. Move `app/v2/page.tsx` content to `app/page.tsx` (or update the route)
-3. Update internal nav links if any reference `/v2`
-
-**If user picks `/` as main:**
-1. Delete `app/v2/` and `components/ui/saa-s-template.tsx`
-2. One-liner commit: "Drop /v2 comparison route"
+This is a deliberate enterprise positioning decision the user made in this session. **Do not add prices back without an explicit instruction.** The plan names — Software + AI / Done For You / Growth — and the `PLAN_PRICE` constants in `app/admin/admin-tabs.tsx` (used only for internal MRR estimates, not surfaced to dealers) are separate from the public-facing landing.
 
 ---
 
-## 3. What shipped this session (commit log)
-
-Read commit messages with `git log --oneline` — they're detailed.
+## 3. What shipped in this session (commit log)
 
 ```
-32fbac1  V1 hero: centered like /v2, editorial fonts kept
-c86246f  /v2 hero: editorial typography on dark — not AI-generic
-83f1e22  Alt landing — /v2 SaaS-template direction for comparison
-cc6bc86  Fix: hardcode public Supabase URL + anon key as fallbacks
-865cb6c  Brand: ultra-premium logo — sedan silhouette + Fraunces × DM Mono wordmark
-024b898  Landing: full editorial rebuild with the five moments
-b9cfc73  Landing: animated showcase + emerald money hook + /demo flow
-51c0f5f  Brand: editorial landing page + violet dashboard tokens
-e87a6d7  Reports: framework + 8 live reports with PDF + CSV export
-c4d34fc  Dashboard polish: density and information design
-7670d7a  Launch sprint: schema reconcile, PWA, AI chat, Stripe, Resend, images
+db4e769  scripts: create-demo-dealer.mjs — provisions test dealer + seeds 25 cars + 12 sales
+eb36ea0  Emil polish: settle scanner corners, snappier admin pulse, :active on CTAs
+6235625  009 SQL: structured suburb / state / dealership_size on profiles
+f76432b  Dashboard: new-dealer welcome hero with first-move CTAs
+0f2c2b3  Settings: Your AI tab — name, personality, briefing
+f07b40f  Pricing: strip dollar amounts, qualify on demo
+e0b720d  Landing v3: Emil pass + sharper copy + FAQ section
+a8791cd  Network: dealer network placeholder + sidebar nav
+21b8188  Scanner v2: plate scan mode with camera, mock lookup, MAX insight
+5b6a6c6  MAX v2: aged-stock + market-intel context, suggested chips, memory
+33024c3  Admin v2: 6-tab founder console with Realtime live feed
+ef4e34b  Foundation: market intel cache, dealer network tables, edge function
+8ce4420  Landing: ship cream / canonical, fix mobile, add real apple-icon
 ```
 
-### Highlights from each
+### Highlights
 
-- **7670d7a — Launch sprint** — Schema reconciliation (`000_reset_and_setup.sql` applied to live Supabase), PWA (manifest + service worker + iOS meta + bottom-tab nav), Anthropic Claude tool-use chat scaffold (5 tools, prompt-cached), Resend post-sale receipt, Stripe checkout/portal/webhook + trial banner, vehicle image upload to Supabase Storage, quality filters + days-in-stock + Lead Source on customer.
+- **8ce4420 — Landing**: Deleted `/v2` (cream `/` is canonical). Fixed shipped mobile bugs (nav overlap, CTA stacking, above-fold reveal flash). Real 180×180 apple-touch-icon via `app/apple-icon.tsx`. `.env*.save` properly gitignored.
 
-- **c4d34fc — Dashboard polish** — Stock list rebuilt as dense sortable data table with localStorage view preference (table vs grid). Dashboard home rewrote from inline-style hex soup to Tailwind tokens with lucide icons. Sidebar grouped into WORKSPACE / TOOLS / INSIGHTS sections.
+- **ef4e34b — Foundation**: New SQL — `scripts/006_market_intelligence.sql` (cache table, founder-RLS), `scripts/007_dealer_network.sql` (dealer_profiles, dealer_messages, stock_enquiries, all FK to profiles). New Edge Function at `supabase/functions/market-intelligence/index.ts` — Deno, joins sales+vehicles for 90d completed sales, aggregates top_makes / avg_days_by_body / source_roi / fastest_sellers, writes one cache row.
 
-- **e87a6d7 — Reports** — Framework + 8 live reports (stock list, sales summary, profit by make, days-in-stock histogram, GST summary, aged stock action plan, etc.) with PDF + CSV export. Lives at `/dashboard/reports`. Print stylesheet.
+- **33024c3 — Admin v2**: `app/admin/page.tsx` now a thin server data fetcher; UI moved to `app/admin/admin-tabs.tsx` (~770 lines, client). 6 tabs: Overview, Dealers (searchable + filterable + expandable rows), Live Feed (Supabase Realtime on vehicles + sales INSERTs, radar pulse every 30s, rotating market intel snippets every 45s, scanline overlay), Market Intelligence (renders cache), Revenue (mock MRR + churn risk), AI Engine (cache state + Run aggregator button). `scripts/008_founder_read_all.sql` adds founder-bypass SELECT policies on profiles/vehicles/sales/customers + Realtime publication for vehicles + sales. `app/api/admin/run-market-intel/route.ts` is the server-side proxy that triggers the EF using service role.
 
-- **51c0f5f — Editorial brand** — First full editorial landing rewrite. Loaded Fraunces + Plus Jakarta + DM Mono globally in `app/layout.tsx`. Dashboard tokens shifted from green to violet (`#8b5cf6`) per the dealer-platform design system.
+- **5b6a6c6 — MAX v2**: `lib/ai/system-prompt.ts` now injects aged-stock summary (45+ day Available vehicles), market intel cache (anonymised — "the market" never "other dealers"), avg profit/sale. `app/api/chat/route.ts` adds 4th parallel fetch of latest cache row. Chat UI (`app/dashboard/assistant/page.tsx`) shows persona-aware greeting using `profile.ai_name`, 5 suggested-question chips on first turn, 20-message localStorage memory, 3-dot typing indicator, "Clear conversation" button.
 
-- **b9cfc73 — Animated showcase + /demo** — Slack-style centered HeroShowcase with 4 auto-cycling tabs (stock/add/form/MAX). Each tab has CSS keyframe choreography. Emerald `#10b981` added as money hook color. `/demo` route + form + Resend API.
+- **21b8188 — Scanner v2**: New plate-scan mode (default) at `/dashboard/scanner` alongside preserved paste-listings mode. Three-screen flow: ScanScreen (camera via `getUserMedia({facingMode:'environment'})`, gold corner brackets, sweep line, "AUTOGRAB DEMO" badge, manual entry input below) → LookupScreen (plate big in Fraunces, 3-dot bounce, "FETCHING VEHICLE DATA…") → ResultScreen (info grid, Buy/Sell price boxes, big green "+$3,561 profit", MAX one-liner, Add to Stock + Scan Another). `lib/vehicle-lookup.ts` stub extended with `suggestedBuy / suggestedSell / estimatedProfit / regoExpiry / aiNote` fields. Deterministic by rego.
 
-- **024b898 — Five moments rebuild** — Studied Stripe × Slack × Monday before writing a single line. The five designed moments: hero ambient glow + boundary-breaking badges, diagonal-flip dark showcase with auto-cycling tabs, bento grid with tilted VP151 mockup overflowing card boundary, "Not a chatbot." in green italic Fraunces, staggered testimonials with 180px ghost quote marks as visual containers.
+- **a8791cd — Network**: `app/dashboard/network/page.tsx` placeholder. Server-renders profile count, shows X/20 gauge with gold→emerald gradient, three preview cards (Public directory / 1:1 messaging / Stock enquiries). Sidebar nav entry added.
 
-- **865cb6c — Logo** — Replaced lucide car-in-violet-square with custom mark: premium sedan side-profile silhouette inside a thin gold heraldic ring on ink ground. Long bonnet, generous roof, short rear deck — S-Class proportions, not muscle car. `<LogoMark>`, `<Wordmark>`, `<Logo>` exports from `components/brand/logo.tsx`. Used across nav, footer, demo, sidebar, mobile drawer, favicon, PWA icon.
+- **e0b720d — Landing v3**: Emil Kowalski's design-engineering principles applied — `scale(0.97)` on `:active` for every CTA (Link rendered as `<a>`), `@media (hover: none)` kills hover-lift on touch, `prefers-reduced-motion` globally scoped (not just `.lp-reveal`). Copy sharpened: hero sub, bento headline, MAX body, final CTA. Nav "Why dealers switch" → "Q&A". New FAQ section (`#faq`, native `<details>`/`<summary>`, chevron rotation, six dealer objections with bolded punchlines).
 
-- **cc6bc86 — Auth fix** — Vercel env vars weren't being set → "Failed to fetch" on login. Inlined the public Supabase URL + anon key as fallbacks in `lib/supabase/config.ts`. Login now works regardless of env state. `lib/supabase/{client,server,middleware}.ts` updated to read from config.
+- **f07b40f — Pricing**: Dollar amounts stripped. Three plans now show "By demo" in italic Fraunces. Added a rationale note ("Quoted on the demo — sized to your yard…"). Standard enterprise positioning — see §2.
 
-- **83f1e22 / c86246f / 32fbac1 — /v2 + V1 centering** — Built `/v2` as a dark-SaaS-template comparison (per the user's request). User then asked to apply the V2 centered layout to V1 (`/`) while keeping the cream editorial fonts. Result: both pages share the same compositional spine, different palette.
+- **0f2c2b3 — Settings AI tab**: 4th tab on `/dashboard/settings`. Name input (default MAX) + Personality Select (direct/friendly/formal) + Briefing Textarea (4000 chars, mono font with multi-line example). Live preview card shows MAX's actual greeting in the chosen tone.
 
-### Founder account provisioned mid-session
-Via `scripts/create-founder.mjs` against the Supabase Admin API using `SUPABASE_SERVICE_ROLE_KEY`. The 004 SQL (role column) was already applied at the time. The user account is ready to log in.
+- **f76432b — Dashboard empty state**: `app/dashboard/page.tsx` now detects zero vehicles and renders a welcome hero with first-move CTAs (scan a plate, add manually, book onboarding call) before the regular KPI strip.
+
+- **6235625 — 009 SQL**: `scripts/009_profile_geo.sql` adds `profiles.suburb / state / dealership_size` columns with check constraints. Backfills from existing free-form `address`. Enables real cross-dealer regional aggregation in Market Intelligence.
+
+- **eb36ea0 — Emil polish**: Scanner cornerPulse + sweep line now `animation-play-state: paused` outside the scan screen (was animating on every render). Admin Live Feed pulse tightened to 2.8× expansion (was 3.2×) for a snappier feel. Tab nav + AI Engine button get the `:active` scale.
+
+- **db4e769 — Demo dealer**: `scripts/create-demo-dealer.mjs` provisions `dealer.demo@lmctpro.com.au` and seeds 25 vehicles + 12 sales for a realistic working yard. Idempotent (wipes only this user's data before re-seeding). See §1 for the credentials.
 
 ---
 
-## 4. The exact next move
+## 4. The exact next moves
 
-Three parallel tracks. Do them in any order; ask the user which is the priority.
+These are blocking the demo. **In this order:**
 
-### Track A — user decision: which landing?
-Ask the user: "Did you pick `/` (cream) or `/v2` (dark) as the canonical landing, or both?" Wait for the answer.
-
-### Track B — Vercel env vars (5 minutes for the user; unblocks everything paid)
-The user pastes these in Vercel → `v0-lmct-pro-website` → Settings → Environment Variables (tick Production / Preview / Development for each):
+### Track A — Apply 5 SQL files in Supabase SQL Editor
+Open https://supabase.com/dashboard/project/ipmrufgdykvjvejvquin/sql/new. Paste each, hit **Run**. All idempotent.
 
 ```
-SUPABASE_SERVICE_ROLE_KEY        eyJ...                  (from .env.local — the service-role one)
+scripts/005_launch_features.sql       (still pending from before this session)
+scripts/006_market_intelligence.sql   (NEW — market intel cache + founder-RLS)
+scripts/007_dealer_network.sql        (NEW — D2D foundation tables)
+scripts/008_founder_read_all.sql      (NEW — CRITICAL: founder-bypass SELECT + Realtime pub)
+scripts/009_profile_geo.sql           (NEW — suburb/state/dealership_size columns)
+```
+
+**008 is the most critical.** Without it, founder logs in to `/admin` and sees only their own (empty) yard — not the demo dealer. This is dealer-RLS doing its job; 008 adds founder-bypass policies + adds vehicles/sales to the `supabase_realtime` publication so the Live Feed actually receives events.
+
+### Track B — Vercel env vars (5 min, unblocks Stripe + Resend + Anthropic + manual aggregator trigger)
+Vercel → `v0-lmct-pro-website` → Settings → Environment Variables (tick Production / Preview / Development for each):
+
+```
+SUPABASE_SERVICE_ROLE_KEY        (from .env.local — service-role key)
 NEXT_PUBLIC_SITE_URL             https://lmctpro.com.au
-ANTHROPIC_API_KEY                sk-ant-…                (when they get one)
-RESEND_API_KEY                   re_…                    (when they verify lmctpro.com.au)
-RESEND_FROM_EMAIL                sales@lmctpro.com.au    (after Resend domain verify)
-STRIPE_SECRET_KEY                sk_live_…               (after Stripe products + webhook)
+ANTHROPIC_API_KEY                sk-ant-…
+RESEND_API_KEY                   re_…
+RESEND_FROM_EMAIL                sales@lmctpro.com.au
+STRIPE_SECRET_KEY                sk_live_…
 STRIPE_WEBHOOK_SECRET            whsec_…
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY pk_live_…
-STRIPE_PRICE_SOFTWARE_AI         price_…                 ($249/mo)
-STRIPE_PRICE_DONE_FOR_YOU        price_…                 ($799/mo)
+STRIPE_PRICE_SOFTWARE_AI         price_…
+STRIPE_PRICE_DONE_FOR_YOU        price_…
 ```
 
-After paste → Deployments tab → ⋯ on latest → **Redeploy**.
+After paste → Deployments → ⋯ on latest → **Redeploy**.
 
-### Track C — Apply 005 SQL
-Not yet applied. Without it:
-- Billing columns (`stripe_customer_id`, `subscription_status`, `plan`, `trial_ends_at`) don't exist → trial banner reads as if everyone's expired
-- Vehicle image upload bucket doesn't exist → uploads will 403
-- `vehicles.ppsr_checked` + `customers.lead_source` missing → quality filters + Lead Source dropdown silently no-op
+### Track C — Deploy the market-intelligence Edge Function
+```bash
+cd "/Users/mrahman/Desktop/LMCT PRO UPDATE"
+export SUPABASE_ACCESS_TOKEN="<your token>"
+$SUPABASE_BIN functions deploy market-intelligence --project-ref ipmrufgdykvjvejvquin
+```
 
-Tell the user to paste `scripts/005_launch_features.sql` into Supabase SQL Editor.
+Once deployed, `/admin → AI Engine → Run aggregator` will populate `market_intelligence_cache`, which then powers Market Intelligence tab + sharpens MAX's context for every dealer.
 
 ---
 
 ## 5. Roadmap still on the board
 
 ### Now-ish (next session)
-1. User picks `/` vs `/v2`
-2. Vercel env vars
-3. Apply `005_launch_features.sql`
-4. Stripe products + webhook in Stripe dashboard
-5. Resend domain verification for `lmctpro.com.au`
-6. Generate a real PNG `apple-touch-icon.png` at 180×180 in `/public` (iOS prefers PNG over SVG for home-screen install)
+1. Sam tries the demo dealer login end-to-end and gives notes
+2. Real Stripe products + webhook (user does in Stripe dashboard)
+3. Resend domain verification for `lmctpro.com.au` (user does)
+4. Add suburb selector to settings → Dealership Profile (009 SQL enables this; UI not yet built)
+5. Sign-up flow polish — currently a new dealer hits `/dashboard` immediately; nothing surfaces the "Your AI" tab
 
 ### Soon
-7. **T14** — Replace AutoGrab stub in `lib/vehicle-lookup.ts` with real API (10-line vendor swap)
-8. Supabase Pro upgrade ($25/mo) before any paying dealer signs up
-9. KILL: `components/settings/data-migration.tsx` (legacy HTML localStorage backward-compat — delete 6 months post-launch)
+6. **T14** — Replace AutoGrab stub in `lib/vehicle-lookup.ts` with real API (10-line vendor swap; the stub returns deterministic-by-rego mock data)
+7. Supabase Pro upgrade ($25/mo) before any paying dealer signs up (free tier auto-pauses after ~7 idle days)
+8. Schedule the market-intelligence Edge Function via Supabase Scheduled Triggers (cron-style, nightly)
+9. Real plate OCR (camera currently shows live video but doesn't read — manual type fallback is the demo flow)
+10. KILL: `components/settings/data-migration.tsx` (legacy HTML localStorage backward-compat — delete 6 months post-launch)
 
 ### Phase 2 (10+ dealers)
-10. Admin v2 — materialized views, nightly refresh
-11. Cross-dealer benchmarking surfaced into dealer UI
+11. Admin v2 — materialized views, nightly refresh
+12. Cross-dealer benchmarking surfaced into dealer UI
 
 ### Phase 3 (50+ dealers)
-12. Real-time activity feed via Supabase Realtime — "movie-style" live ops view
+13. Real-time activity feed via Supabase Realtime — already plumbed in `/admin → Live Feed`. The "movie-style" public-facing view is the v3 goal.
+
+### Phase 4 (Network unlocks at 20 dealers)
+14. Build the actual UI on top of the 007 SQL foundation: public dealer directory, D2D messaging, stock enquiries broadcast.
 
 ---
 
 ## 6. Architectural decisions baked in — don't undo
 
 1. **SQL is source of truth.** When SQL ≠ `lib/types.ts` ≠ UI, SQL wins. The 8 weeks of drift before `7670d7a` is the cost of forgetting this.
-2. **ONE Anthropic key for the platform, NOT per-dealer.** Dealers never sign up for Anthropic. Per-dealer personalisation = `profiles.ai_name + ai_personality + ai_training` + `chat_history` (RLS-isolated) + system-prompt injection of stock/sales at call time. Cost baked into subscription.
+2. **ONE Anthropic key for the platform, NOT per-dealer.** Dealers never sign up for Anthropic. Per-dealer personalisation = `profiles.ai_name + ai_personality + ai_training` (exposed in Settings → Your AI as of `0f2c2b3`) + `chat_history` (RLS-isolated) + system-prompt injection at call time. Cost baked into subscription (~$3-8/dealer/month — comfortably absorbed by the lowest "Software + AI" plan).
 3. **PWA over React Native for mobile v1.** One codebase, camera via `getUserMedia`, no app store review.
 4. **AutoGrab as preferred plate API vendor.** `lib/vehicle-lookup.ts` abstraction = 10-line vendor swap when T14 unblocks.
 5. **SHA-256 + per-user UUID salt for PIN, NOT bcrypt.** Edge runtime forbids Node `bcrypt`. UUID isn't secret (in JWT) — fine for an authenticated edit-gate.
@@ -208,36 +222,41 @@ Tell the user to paste `scripts/005_launch_features.sql` into Supabase SQL Edito
 10. **Vehicle status is Pascal: `Available` / `Reserved` / `Sold` / `Pending`.** SQL DEFAULT `'Available'`. Lowercase comparisons silently fail.
 11. **`recon_cost` + `other_cost` split, not single `expenses`.** Dealers distinguish refurb from transport/ads.
 12. **`/admin` gated in `app/admin/layout.tsx`, not middleware.** Layout reads `profile.role` server-side and redirects. Middleware just handles `/dashboard` auth.
-13. **Data engine anonymisation non-negotiable** — dealer UI shows comparables stripped of dealer ID, `/admin` is aggregates only, outward licensing never below city-state level. See `docs/STRATEGY.md`.
+13. **Data engine anonymisation non-negotiable** — system prompt explicitly tells Claude to present cross-dealer intel as "the market" or "what's selling in VIC right now", never as "data from other dealers". Outward licensing never below city-state level. See `docs/STRATEGY.md`.
 14. **Editorial typography is the brand.** Fraunces (headlines), Plus Jakarta Sans (body), DM Mono (kickers + numbers). Italic gold word per headline is the signature. Don't replace with generic sans without an explicit instruction.
 15. **Logo is the sedan silhouette in `components/brand/logo.tsx`.** Don't change it unless the user asks.
 16. **Public Supabase URL + anon key in `lib/supabase/config.ts`.** They're public by design. Don't move them back into env-only.
-17. **Marketing `app/page.tsx` is a "use client" page with a single inline `<style>` block.** Single self-contained file by design (per a directive earlier this session). Don't split it into per-section component files without an explicit instruction.
+17. **Marketing `app/page.tsx` is a `"use client"` page with a single inline `<style>` block.** Single self-contained file by design. Don't split it into per-section component files without an explicit instruction. ~2350 lines as of this session — fine.
+18. **No public prices on the landing.** "By demo" treatment is intentional (see §2).
+19. **Emil Kowalski's design-engineering skill is installed** at `.agents/skills/emil-design-eng/`. Animations follow his rules: custom strong easing curves (`cubic-bezier(0.23, 1, 0.32, 1)`), `scale(0.97)` `:active` on every CTA, `prefers-reduced-motion` honored globally, never `scale(0)` (use `scale(0.95)` + opacity).
 
 ---
 
 ## 7. Gotchas — read these or you'll lose 30 minutes
 
-1. **Supabase free tier auto-pauses after ~7 idle days.** Bit us mid-session. Upgrade to Pro ($25/mo) before any paying dealer signs up.
-2. **Repo URL is `lmctpro2026/lmctprodemo`, NOT `edgematrx/lmctprodemo`.** GitHub kept the redirect for pulls but eventually rejected pushes through it. The remote is now updated; future pushes work directly.
+1. **Supabase free tier auto-pauses after ~7 idle days.** Bit us mid-session in the previous handoff. Upgrade to Pro ($25/mo) before any paying dealer signs up.
+2. **Repo URL is `lmctpro2026/lmctprodemo`, NOT `edgematrx/lmctprodemo`.** GitHub kept the redirect for pulls but eventually rejected pushes through it. The remote is now updated.
 3. **`next dev` and `next build` share `.next/`.** Running `npm run build` while the dev server is up wipes the dev's `.next` directory and the dev server starts throwing ENOENT errors on every request. Always:
    ```bash
    rm -rf .next && pkill -f "next dev" 2>/dev/null
    # then start dev again
    ```
-4. **Vercel deploys: GitHub repo move broke webhook silently.** If a push goes through but Vercel doesn't redeploy in 2 minutes, the user may need to disconnect + reconnect Vercel to `lmctpro2026/lmctprodemo` (Vercel → Project → Settings → Git → reconnect).
-5. **`.env.local.save`** at repo root is a user-managed backup of secrets. Don't read it, don't touch it, don't commit it (it's gitignored via `.env*`).
+4. **Vercel deploys: GitHub repo move broke webhook silently once.** If a push goes through but Vercel doesn't redeploy in 2 minutes, the user may need to disconnect + reconnect Vercel to `lmctpro2026/lmctprodemo` (Vercel → Project → Settings → Git → reconnect).
+5. **`.env.local.save`** at repo root is a user-managed backup of secrets. Don't read it, don't touch it, don't commit it. As of `8ce4420` it's properly gitignored via `.env*.save` (was a bug in the prior gitignore).
 6. **`shell-init: error retrieving current directory`** in `npm run dev` logs = harmless. Bash subshell quirk; Next.js still starts.
 7. **Dashboard pages have `(v: any)` casts** (e.g. `app/dashboard/page.tsx`). They hide schema drift from `tsc`. Don't add new ones; remove existing when convenient. Don't try to fix them all at once.
 8. **`<img>` instead of `<Image>` everywhere.** Generates the "1 Issue" dev-mode badge. Cosmetic. Vehicle image URLs are Supabase Storage, which isn't in `next.config.ts`'s `images.remotePatterns`, so plain `<img>` is correct here.
 9. **`lib/supabase/{server,middleware}.ts`** cookie handlers use `options?: Record<string, unknown>` + `as any` — minimal hack against `@supabase/ssr` cookie signature.
-10. **Migration order on a fresh Supabase project:** paste `000_reset_and_setup.sql`, then `004_add_admin_roles.sql`, then `005_launch_features.sql`. The first bundles `001+002+003` inline.
+10. **Migration order on a fresh Supabase project:** paste `000_reset_and_setup.sql`, then `004_add_admin_roles.sql`, then `005_launch_features.sql`, then `006_market_intelligence.sql`, then `007_dealer_network.sql`, then `008_founder_read_all.sql`, then `009_profile_geo.sql`. The first bundles `001+002+003` inline.
 11. **Anonymous Supabase fetch returns untyped `any[]`** — no typed DB client generated. `.select("*")` data needs manual typing or runtime guards.
-12. **Vercel auto-deploys on push to `main`.** Be deliberate. Last push: `32fbac1`.
-13. **`components/dashboard/mobile-bottom-nav.tsx` + `components/dashboard/sidebar.tsx`** have user edits (e.g., the Reports nav item, the FileBarChart icon). Don't revert their changes.
-14. **The repo uses pnpm.** `package-lock.json` is gone; `pnpm-lock.yaml` is canonical. If pnpm isn't installed locally: `npx pnpm@latest install --lockfile-only` regenerates the lockfile, `npx pnpm@latest install` does a full install.
+12. **Vercel auto-deploys on push to `main`.** Be deliberate.
+13. **`components/dashboard/mobile-bottom-nav.tsx` + `components/dashboard/sidebar.tsx`** have user edits + the new "Network" entry. Don't revert their changes.
+14. **The repo uses pnpm.** `package-lock.json` is gone; `pnpm-lock.yaml` is canonical. If pnpm isn't installed locally: `npx pnpm@latest install --lockfile-only` regenerates the lockfile, `npx pnpm@latest install` does a full install. (The `npm run` scripts still work via npm's compat layer for dev/build.)
 15. **GitHub Actions / CI:** none. CI is "Vercel built it successfully or it didn't."
 16. **Legacy `lmctprodemo` Vercel project** still exists. Ignore it. Canonical project is `v0-lmct-pro-website`.
+17. **The `admin-tabs.tsx` file may have been manually edited** between sessions — the user occasionally tweaks animation timings + tokens. Always re-read before editing.
+18. **Radix UI `<Tabs>` triggers** don't expose `value` attributes in the DOM — they use auto-generated `id="radix-_R_..._-trigger-<key>"`. If you need to click one programmatically (e.g. in preview tools), select by `id$="-trigger-<key>"` rather than `[value=...]`.
+19. **Realtime delivers only what RLS allows.** The founder's Live Feed will be empty until 008 SQL adds the founder-read-all SELECT policy. Dealers still only see their own inserts via existing `user_id = auth.uid()` policies.
 
 ---
 
@@ -248,16 +267,21 @@ Tell the user to paste `scripts/005_launch_features.sql` into Supabase SQL Edito
 - `scripts/000_reset_and_setup.sql` — canonical schema (APPLIED)
 - `scripts/004_add_admin_roles.sql` — role column (APPLIED)
 - `scripts/005_launch_features.sql` — billing + storage (**NOT YET APPLIED**)
-- `scripts/create-founder.mjs` — idempotent founder provisioning (safe to re-run for password reset)
+- `scripts/006_market_intelligence.sql` — cache table (**NOT YET APPLIED**)
+- `scripts/007_dealer_network.sql` — D2D tables (**NOT YET APPLIED**)
+- `scripts/008_founder_read_all.sql` — founder RLS + Realtime pub (**NOT YET APPLIED, CRITICAL**)
+- `scripts/009_profile_geo.sql` — suburb/state/size (**NOT YET APPLIED**)
+- `scripts/create-founder.mjs` — idempotent founder provisioning
+- `scripts/create-demo-dealer.mjs` — idempotent demo dealer + 25 vehicles + 12 sales
 - `scripts/probe-schema.mjs` — `node --env-file=.env.local scripts/probe-schema.mjs` → 7× ✓ expected
 - `scripts/probe-columns.mjs` — deeper schema diff if drift suspected
 - `docs/STRATEGY.md` — architectural roadmap (mobile/PWA, plate API, data engine, AI sequencing, EasyCars analysis)
 - `CLAUDE.md` — legacy notes from earlier sessions; mostly superseded by this file
 
 ### App shell
-- `app/layout.tsx` — fonts loaded globally (Fraunces + Plus Jakarta + DM Mono), Toaster, ServiceWorkerRegister, PWA meta
-- `app/page.tsx` — `/` centered editorial cream landing (latest, `use client`, single `<style>` block)
-- `app/v2/page.tsx` — `/v2` dark variant (wraps `components/ui/saa-s-template.tsx`)
+- `app/layout.tsx` — fonts loaded globally (Fraunces + Plus Jakarta + DM Mono), Toaster, ServiceWorkerRegister, PWA meta, `metadata.icons.apple` pointing at `/apple-icon`
+- `app/page.tsx` — `/` editorial cream landing (~2350 lines, `use client`, single `<style>` block, 6 full sections incl. FAQ)
+- `app/apple-icon.tsx` — 180×180 PNG generated via `next/og` ImageResponse (sedan silhouette in gold ring on ink)
 - `app/demo/page.tsx` + `components/marketing/demo-form.tsx` + `app/api/demo/route.ts` — demo booking flow
 - `middleware.ts` + `lib/supabase/middleware.ts` — auth gate for `/dashboard/*`
 
@@ -267,42 +291,56 @@ Tell the user to paste `scripts/005_launch_features.sql` into Supabase SQL Edito
 
 ### Dealer dashboard
 - `app/dashboard/layout.tsx` — sidebar + mobile bottom-nav + trial banner
-- `app/dashboard/page.tsx` — KPI strip + age bars + sales trend + aged stock detail + recent stock/sales (Tailwind, lucide)
-- `app/dashboard/{stock,sales,customers,listing,scanner,intel,tasks,forms,reports,assistant,settings}/page.tsx`
+- `app/dashboard/page.tsx` — KPI strip + welcome hero for empty state + age bars + sales trend + aged stock detail + recent stock/sales
+- `app/dashboard/{stock,sales,customers,listing,scanner,intel,tasks,forms,reports,assistant,network,settings}/page.tsx`
+- `app/dashboard/scanner/page.tsx` — plate-scan mode (default, camera + 3-screen flow) + paste-listings mode (preserved). ~600 lines.
+- `app/dashboard/assistant/page.tsx` — MAX chat with persona greeting + suggested chips + 20-message localStorage memory
+- `app/dashboard/network/page.tsx` — Phase 5 placeholder with X/20 dealer counter
 - `components/{dashboard,stock,sales,customers,listing,intel,tasks,forms,reports,settings}/*`
+- `components/settings/settings-form.tsx` — 4 tabs incl. "Your AI" (Name + Personality + Briefing + live preview)
 - `components/stock/stock-table.tsx` — dense sortable data table (default view)
 - `components/stock/vehicle-image-uploader.tsx` — Supabase Storage upload UI
 - `components/billing/trial-banner.tsx` — trial countdown / past_due / expired states
 
 ### Founder admin
 - `app/admin/layout.tsx` — `profile.role === 'founder'` gate
-- `app/admin/page.tsx` — Phase 1 aggregates
+- `app/admin/page.tsx` — server data fetcher (defensive `maybeSingle()` for cache)
+- `app/admin/admin-tabs.tsx` — 6-tab client UI with Supabase Realtime subscription
+- `app/api/admin/run-market-intel/route.ts` — server-side proxy that calls the Edge Function with service role
 
 ### Brand + marketing
 - `components/brand/logo.tsx` — `<LogoMark>`, `<Wordmark>`, `<Logo>`
 - `components/marketing/hero-showcase.tsx` — client component with 4 cycling tabs (legacy from `b9cfc73`; the editorial `/` rebuild inlines the same logic)
 - `components/marketing/demo-form.tsx` — demo form, client component
-- `components/ui/saa-s-template.tsx` — `/v2` page contents
 
 ### APIs
-- `app/api/chat/route.ts` — Anthropic Claude tool-use (`claude-haiku-4-5`, 5 tools, prompt-cached system). Returns 503 if no key.
+- `app/api/chat/route.ts` — Anthropic Claude tool-use (`claude-haiku-4-5`, 5 tools, prompt-cached system, now pulls market_intelligence_cache as 4th parallel fetch)
 - `app/api/pin/route.ts` — SHA-256 + UUID salt for `profiles.manager_pin` (edge runtime)
 - `app/api/sales/send-receipt/route.ts` — Resend transactional email
 - `app/api/stripe/{checkout,portal,webhook}/route.ts` — billing
 - `app/api/demo/route.ts` — demo lead → Resend (queues to console if not configured)
+- `app/api/admin/run-market-intel/route.ts` — founder-only proxy to the EF
 
 ### Libraries
 - `lib/utils.ts` — `formatCurrency`, `generateVehicleTitle`, `cn`
-- `lib/vehicle-lookup.ts` — **STUB.** Replace stub body with AutoGrab fetch (T14, ~10 lines)
-- `lib/ai/{tools.ts, system-prompt.ts}` — Claude tools + cached system block
+- `lib/vehicle-lookup.ts` — **STUB.** Returns deterministic-by-rego mock incl. `suggestedBuy / suggestedSell / estimatedProfit / regoExpiry / aiNote`. Replace stub body with AutoGrab fetch (T14, ~10 lines)
+- `lib/ai/{tools.ts, system-prompt.ts}` — Claude tools + cached system block. system-prompt accepts optional `marketIntel` parameter.
 - `lib/stripe.ts` — Stripe client factory + plan→price_id resolver
+
+### Supabase Edge Functions
+- `supabase/functions/market-intelligence/index.ts` — Deno function. Pulls 90d Completed sales joined to vehicles (body/source/acquisition_date), computes aggregates, writes one row to `market_intelligence_cache` via service role. Not yet deployed.
+
+### Skills
+- `.agents/skills/emil-design-eng/SKILL.md` — Emil Kowalski's design-engineering playbook (sonner/vaul author). Read this before doing any animation work. Symlinked into Claude Code's skills dir.
+- `skills-lock.json` — installation manifest
 
 ### Config
 - `next.config.ts` — strict (**NEVER REVERT**)
 - `tsconfig.json` — strict
 - `pnpm-lock.yaml` — canonical lockfile
 - `.env.local` — secrets (DO NOT READ unless needed; user manages)
-- `.env.local.save` — user backup (DO NOT TOUCH)
+- `.env.local.save` — user backup (DO NOT TOUCH; gitignored via `.env*.save`)
+- `.gitignore` — includes `.env*.save` and `.env*.bak` patterns as of `8ce4420`
 - `public/{icon.svg, icon-maskable.svg, manifest.json, sw.js}` — PWA assets
 - `public/icon.svg` is the sedan silhouette in gold on ink with thin gold ring
 
@@ -329,6 +367,9 @@ node --env-file=.env.local scripts/probe-schema.mjs  # 7× ✓ expected
 # Re-provision founder (idempotent)
 node --env-file=.env.local scripts/create-founder.mjs
 
+# Re-provision demo dealer + reseed (idempotent, wipes only that user's data)
+node --env-file=.env.local scripts/create-demo-dealer.mjs
+
 # Git
 git status
 git log --oneline -10
@@ -339,22 +380,36 @@ rm -rf .next && pkill -f "next dev"
 
 # Push (remote already updated)
 git push origin main
+
+# Edge function deploy (requires Supabase CLI + access token)
+export SUPABASE_ACCESS_TOKEN="<token from .env.local>"
+$SUPABASE_BIN functions deploy market-intelligence --project-ref ipmrufgdykvjvejvquin
 ```
 
 ---
 
 ## 10. Smoke test path (for the user)
 
-1. `https://lmctpro.com.au/` — centered cream editorial landing renders. Look for: announcement pill, gold mono kicker, italic-gold "tighter", centered CTAs, mono trust line, dashboard mockup centered below
-2. `https://lmctpro.com.au/v2` — dark variant for A/B
-3. `https://lmctpro.com.au/demo` — form renders, submits successfully (200 with `{ok:true,queued:true}` if Resend unset)
-4. `https://lmctpro.com.au/auth/login` → email `m.rahman746301@gmail.com` + password `Admin@LMCTpro2026` → lands on `/dashboard`
-5. `/dashboard/stock` — empty state, add a vehicle, table refreshes
-6. `/dashboard/sales` — record a sale (vehicle flips to Sold, profit + margin computed, receipt toast)
-7. `/dashboard/forms` — pick vehicle + customer, print preview
-8. `/dashboard/reports` — 8 reports, each PDF + CSV export
-9. `/dashboard/settings` → Security → set PIN → check `profiles.manager_pin` in Supabase is 64-char hex
-10. `/admin` — founder aggregates render (dealer count, vehicle count, sales, revenue, top makes, body mix)
+After applying §4 Track A (the SQL) + Track B (env vars) + Track C (deploy EF):
+
+### As the demo dealer
+1. https://lmctpro.com.au/auth/login → `dealer.demo@lmctpro.com.au` / `DemoDealer@2026`
+2. `/dashboard` — aged-stock red alert visible (5 cars 60+ days). KPI strip shows non-zero. Top makes bar shows Toyota leading.
+3. `/dashboard/stock` — 25-row sortable table. Click a row → vehicle detail.
+4. `/dashboard/sales` — 12 sales with profit/margin computed.
+5. `/dashboard/scanner` — Plate scan mode: type `1AB2CD` → Capture & lookup → returns mock 2019 Holden Colorado with Buy/Sell prices + +$3,561 profit + MAX one-liner.
+6. `/dashboard/assistant` — Greeting "Hey, I'm MAX." with 5 chips. Click "Which cars should I reprice?" → real answer citing aged stock by rego.
+7. `/dashboard/settings → Your AI` — change MAX's name to "Coach", save, return to `/dashboard/assistant` → greeting updates.
+8. `/dashboard/reports` — 8 reports each with PDF + CSV export.
+9. `/dashboard/network` — counter shows 2/20 dealers (founder + demo).
+
+### As founder
+1. https://lmctpro.com.au/auth/login → `m.rahman746301@gmail.com` / `Admin@LMCTpro2026`
+2. `/admin` → Overview: 2 Active Dealers, $0-$249 MRR (depending on plan field state), 18 Available, 5 Sold All-Time, $284K-ish revenue, $48K-ish profit. Top makes bar populated.
+3. `/admin → Dealers` — Westside Motors row clickable, expands to show phone/address/joined/last-active/subscription.
+4. `/admin → Live Feed` — empty initially. In another tab, demo dealer adds a vehicle from `/dashboard/scanner` → row slides in real-time on the founder's Live Feed.
+5. `/admin → Market Intelligence` — empty until aggregator runs. Hit `/admin → AI Engine → Run aggregator` → cache populates → tab fills with top makes / avg days by body / source ROI / fastest sellers.
+6. `/admin → Revenue` — MRR card + 12-month projection bars (mock until Stripe webhooks fire) + churn risk table.
 
 ---
 
@@ -367,11 +422,13 @@ git push origin main
 - No `console.log` in production code.
 - Vehicle status capitalisation is Pascal.
 - Every Supabase mutation wrapped in try/catch + `toast.error`.
-- `.env.local` is never committed (gitignored via `.env*` pattern).
+- `.env.local` is never committed (gitignored via `.env.local` exact match + `.env*.save` + `.env*.bak`).
 - `next.config.ts` strict mode never reverted.
 - New `*.md` files only when the user asks. This file replaces previous handoffs.
+- **No public prices on the landing.** "By demo" treatment is intentional (§2).
 - When the user types "ultrathink", they want depth. Don't skim.
 - When the user types "fire" they mean "great" (Australian slang) — not literal fire.
+- When the user pastes a "godmode build prompt" from a previous session, **check it against the current codebase before executing.** Many such prompts assume the legacy HTML stack; translate to Next.js + Anthropic + the real `profiles`/`vehicles`/`sales` schema before touching anything.
 
 ---
 
@@ -381,15 +438,21 @@ The most common causes of weirdness:
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
+| `/admin` shows 1 dealer, 0 vehicles | 008 SQL not applied | Paste `scripts/008_founder_read_all.sql` |
+| Live Feed never receives events | 008 SQL not applied (publication) OR Realtime disabled in project | 008 + Project → Database → Replication |
 | "Failed to fetch" on login | `lib/supabase/config.ts` got reverted | Restore hardcoded URL + anon key fallbacks |
 | API 503 "AI/billing/email not configured" | Expected — env vars not in Vercel | Have user paste keys in Vercel |
 | "column 'role' does not exist" | 004 SQL not applied | Paste `scripts/004_add_admin_roles.sql` |
 | "column 'ppsr_checked' / 'lead_source' / 'subscription_status' does not exist" | 005 SQL not applied | Paste `scripts/005_launch_features.sql` |
+| "relation 'market_intelligence_cache' does not exist" | 006 SQL not applied | Paste `scripts/006_market_intelligence.sql` |
+| Market Intelligence tab empty even with cache table | EF not deployed OR aggregator not run | Track C above |
+| "column 'suburb' does not exist" on profile save | 009 SQL not applied (the suburb UI hasn't shipped yet, so currently irrelevant) | Paste `scripts/009_profile_geo.sql` |
 | Vercel not deploying after push | Webhook broken by repo move | User reconnects Vercel → Settings → Git |
-| `npm run dev` 500s on every page after a `npm run build` | `.next/` got wiped | `rm -rf .next && pkill -f "next dev"`, restart |
+| `npm run dev` 500s on every page after `npm run build` | `.next/` got wiped | `rm -rf .next && pkill -f "next dev"`, restart |
 | Push rejected by origin | Old `edgematrx` URL still in remote | `git remote set-url origin https://github.com/lmctpro2026/lmctprodemo.git` |
 | Build fails on Vercel only | pnpm vs npm mismatch | Confirm `pnpm-lock.yaml` is committed and matches `package.json` |
 | Anthropic 401 | `ANTHROPIC_API_KEY` wrong or scope | Verify in Anthropic console |
+| Camera blank on scanner | Headless browser permission denied (expected in preview) | Use manual entry below the viewport |
 
 If something else is wrong, run `node --env-file=.env.local scripts/probe-schema.mjs` to confirm the DB is alive and the schema matches, then `npx tsc --noEmit && npm run build` to confirm the code is clean.
 
@@ -399,9 +462,9 @@ If something else is wrong, run `node --env-file=.env.local scripts/probe-schema
 
 When the user lands in the next session, your first response should be terse:
 
-> Read HANDOFF.md from `/Users/mrahman/Desktop/LMCT PRO UPDATE/`. Last commit `de0947d` (handoff rewrite) on top of `32fbac1` (V1 centered hero). State: cream `/` and dark `/v2` both live with centered editorial heroes. Founder login `m.rahman746301@gmail.com / Admin@LMCTpro2026` is provisioned. Three open tracks: (A) which landing wins, (B) Vercel env vars, (C) apply 005 SQL. What's the priority?
+> Read HANDOFF.md from `/Users/mrahman/Desktop/LMCT PRO UPDATE/`. Last commit `db4e769` (demo dealer script). State: 13 commits shipped this session — landing v3 with FAQ + price-hiding, admin v2 with 6 tabs + Realtime, MAX v2 with cache injection + chips + memory, scanner v2 with plate flow, settings → Your AI tab, dashboard empty state, network placeholder, 009 SQL. Two accounts provisioned: founder (m.rahman746301@gmail.com / Admin@LMCTpro2026) + demo dealer with 25 vehicles + 12 sales (dealer.demo@lmctpro.com.au / DemoDealer@2026). Blocker: 5 SQL files pending in Supabase Editor (005-009), Vercel env vars pending, market-intelligence Edge Function not yet deployed. What's the priority?
 
-Don't re-read everything. Don't re-survey. Don't restart. Pick up from `de0947d`.
+Don't re-read everything. Don't re-survey. Don't restart. Pick up from `db4e769`.
 
 ### The user's prompt to spawn a fresh you
 
@@ -415,4 +478,4 @@ Absolute path. No ambiguity about which project.
 
 ---
 
-*Handoff written 2026-05-27 at the end of a session that took LMCT PRO from a working-but-template-grade demo to an editorial premium platform with a real brand. The next session continues from commit `32fbac1`.*
+*Handoff written at the end of a session that took LMCT PRO from "editorial landing + basic admin + stub scanner" to a working two-account demo with seeded data, a 6-tab founder console with Realtime, MAX with persona controls + cross-dealer intel, a plate scanner with the full Buy/Sell/Profit/MAX-says flow, a dealer network foundation, and the editorial landing tightened with Emil Kowalski's design-engineering principles. The next session continues from commit `db4e769`.*
