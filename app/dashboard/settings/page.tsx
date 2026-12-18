@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { SettingsForm } from "@/components/settings/settings-form"
 import { DataMigration } from "@/components/settings/data-migration"
+import { ComplianceSwitch } from "@/components/settings/compliance-switch"
 
 export default async function SettingsPage() {
   const supabase = await createClient()
@@ -24,6 +25,10 @@ export default async function SettingsPage() {
       </div>
 
       <SettingsForm profile={profile} userEmail={user.email || ""} />
+
+      {profile && "vic_compliance" in profile && (
+        <ComplianceSwitch userId={user.id} mode={profile.vic_compliance} />
+      )}
 
       <DataMigration />
     </div>

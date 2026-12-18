@@ -270,7 +270,7 @@ export function AddSaleButton({ vehicles, customers }: AddSaleButtonProps) {
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
                     <SelectItem value="dealer">Dealer warranty</SelectItem>
-                    <SelectItem value="statutory">Statutory (VIC: ≥ 3mo / 5000km on cars under 10yr & 160k)</SelectItem>
+                    <SelectItem value="statutory">Statutory (VIC: 3 months or 5,000 km, cars 10 years old or less and under 160,000 km)</SelectItem>
                     <SelectItem value="extended">Extended (third party)</SelectItem>
                   </SelectContent>
                 </Select>

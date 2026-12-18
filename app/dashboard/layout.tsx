@@ -4,6 +4,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav"
 import { TrialBanner } from "@/components/billing/trial-banner"
+import { complianceEnabled } from "@/lib/compliance/facts"
 
 export default async function DashboardLayout({
   children,
@@ -25,7 +26,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-background flex">
-      <DashboardSidebar />
+      <DashboardSidebar showCompliance={complianceEnabled(profile)} />
       <div className="flex-1 flex flex-col min-w-0">
         <DashboardHeader user={user} profile={profile} />
         <TrialBanner profile={profile} />
