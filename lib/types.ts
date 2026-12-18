@@ -18,6 +18,12 @@ export type SubscriptionStatus =
   | "incomplete"
   | "paused"
 export type PlanId = "software_ai" | "done_for_you" | "grow_for_you"
+import type { DutyClass } from "./compliance/pricing.ts"
+import type { BuyerType, OdometerUnit } from "./compliance/warranty.ts"
+export type { BuyerType, DutyClass, OdometerUnit }
+export type VicComplianceMode = "off" | "test" | "live"
+export type WrittenOff = "no" | "statutory" | "repairable"
+export type ContractStatus = "draft" | "signed" | "delivered" | "cooled_off" | "terminated"
 
 // public.profiles — 1:1 with auth.users
 export interface Profile {
@@ -43,6 +49,7 @@ export interface Profile {
   subscription_status: SubscriptionStatus
   plan: PlanId | null
   trial_ends_at: string | null
+  vic_compliance: VicComplianceMode // scripts/010
   created_at: string
   updated_at: string
 }
@@ -76,6 +83,25 @@ export interface Vehicle {
   features: string[]    // added by scripts/002 — listing bullets
   images: string[]
   ppsr_checked: boolean // added by scripts/005 — quality filter
+  // Victorian compliance (scripts/010)
+  built_date: string | null          // "YYYY-MM" or "YYYY-MM-DD"
+  compliance_date: string | null
+  vehicle_category: string | null    // compliance plate category, e.g. "MA"
+  engine_number: string
+  duty_class: DutyClass
+  odometer_unit: OdometerUnit
+  registered: boolean
+  owned_by_dealer: boolean
+  written_off: WrittenOff
+  written_off_reported_on: string | null
+  ppsr_searched_on: string | null
+  ppsr_certificate: string
+  ppsr_clear: boolean | null
+  is_import: boolean
+  sev_number: string
+  rav_entry_on: string | null
+  window_notice_on: string | null
+  transfer_to_dealer_on: string | null
   created_at: string
   updated_at: string
 }
@@ -130,6 +156,139 @@ export interface Sale {
   // Joined relations (when select includes them)
   vehicle?: Vehicle | null
   customer?: Customer | null
+}
+
+// public.dealings_book — Form 2, write-once (scripts/010)
+export interface DealingsEntry {
+  id: string
+  user_id: string
+  entry_no: number
+  kind: "acquisition" | "disposal" | "correction"
+  vehicle_id: string | null
+  acquisition_id: string | null
+  corrects_id: string | null
+  premises: string
+  recorded_at: string
+  rego_or_stock_no: string | null
+  stock_number: string | null
+  make_model: string | null
+  vehicle_type: string | null
+  built_date: string | null
+  compliance_date: string | null
+  vin: string | null
+  acquired_on: string | null
+  odometer: number | null
+  odometer_unit: OdometerUnit | null
+  from_name: string | null
+  from_address: string | null
+  from_abn: string | null
+  from_is_auction: boolean | null
+  from_date_of_birth: string | null
+  security_held_by: string | null
+  security_paid_out: number | null
+  security_paid_on: string | null
+  signed_by: string | null
+  signed_document_ref: string | null
+  sold_to_name: string | null
+  sold_to_address: string | null
+  delivered_on: string | null
+  rwc_number: string | null
+  rwc_issued_on: string | null
+  vicroads_acquisition_notice_on: string | null
+  vicroads_disposal_notice_on: string | null
+  rego_cancelled_on: string | null
+  reason: string | null
+  changes: Record<string, unknown> | null
+}
+
+// public.defect_notices — Form 5, write-once (scripts/010)
+export interface DefectNotice {
+  id: string
+  user_id: string
+  vehicle_id: string
+  defects: { description: string; estimate: number }[]
+  affixed_on: string
+  created_at: string
+}
+
+// public.sale_contracts — Schedule 2 agreement (scripts/010)
+export interface SaleContract {
+  id: string
+  user_id: string
+  serial_no: number
+  vehicle_id: string
+  customer_id: string | null
+  sale_id: string | null
+  defect_notice_id: string | null
+  status: ContractStatus
+  negotiated_by: string
+  buyer_type: BuyerType
+  buyer_name: string
+  buyer_address: string
+  buyer_date_of_birth: string | null
+  buyer_email: string
+  buyer_phone: string
+  vehicle_description: string
+  rego: string
+  vin: string
+  price: number | null
+  other_charges: number
+  payment_terms: string
+  deposit: number
+  trade_in_description: string
+  trade_in_allowance: number
+  trade_in_payout: number
+  trade_in_financier: string
+  transfer_fee: number | null
+  duty: number | null
+  registration_amount: number
+  charges_paid_by: "trader" | "purchaser"
+  odometer_at_signing: number | null
+  odometer_unit: OdometerUnit
+  odometer_believed_true: boolean | null
+  lmct: string
+  warranty_applies: boolean
+  promises: string
+  finance_required: boolean
+  finance_lender: string
+  finance_amount: number | null
+  finance_type: string
+  finance_by: string | null
+  delivery_date: string | null
+  forfeit_amount: number
+  signed_at: string | null
+  cooling_off_ends_on: string | null
+  copy_given_at: string | null
+  rwc_number: string
+  rwc_issued_on: string | null
+  delivered_on: string | null
+  trade_in_delivered_on: string | null
+  trade_in_payout_paid_on: string | null
+  duty_paid_on: string | null
+  vicroads_lodged_on: string | null
+  terminated_on: string | null
+  termination_reason: string
+  refund_amount: number | null
+  refund_paid_on: string | null
+  created_at: string
+  updated_at: string
+}
+
+// public.staff_register — Form 3 and police checks (scripts/010)
+export interface StaffMember {
+  id: string
+  user_id: string
+  name: string
+  position: string
+  sells_cars: boolean
+  starts_on: string
+  ends_on: string | null
+  form3_signed_on: string | null
+  police_check_issued_on: string | null
+  police_check_given_on: string | null
+  police_check_ref: string
+  created_at: string
+  updated_at: string
 }
 
 // public.tasks

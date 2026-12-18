@@ -19,6 +19,7 @@ import {
   Megaphone,
   FileBarChart,
   Network,
+  ShieldCheck,
 } from "lucide-react"
 
 interface NavItem {
@@ -57,8 +58,11 @@ const sections: { label: string; items: NavItem[] }[] = [
   },
 ]
 
-export function DashboardSidebar() {
+export function DashboardSidebar({ showCompliance = false }: { showCompliance?: boolean }) {
   const pathname = usePathname()
+  const visible = showCompliance
+    ? sections.map(s => s.label === "Tools" ? { ...s, items: [...s.items, { title: "Compliance", href: "/dashboard/compliance", icon: ShieldCheck }] } : s)
+    : sections
 
   return (
     <aside className="hidden lg:flex w-60 border-r border-border flex-col bg-card/50">
@@ -69,7 +73,7 @@ export function DashboardSidebar() {
       </div>
 
       <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-5">
-        {sections.map((section) => (
+        {visible.map((section) => (
           <div key={section.label}>
             <div className="px-2 pb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
               {section.label}
